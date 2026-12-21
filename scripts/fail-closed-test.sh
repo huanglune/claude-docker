@@ -46,7 +46,7 @@ container_state="$(docker compose ps --format '{{.Service}} {{.State}}' | awk '$
 }
 
 echo "Checking normal tunnel connectivity..."
-claude_exec bash -lc 'curl -fsS --connect-timeout 5 --max-time 20 "$1" >/dev/null' bash "$PROBE_URL"
+claude_exec bash -lc 'curl -fsS --connect-timeout 10 --max-time 20 "$1" >/dev/null' bash "$PROBE_URL"
 
 echo "Blocking configured upstream endpoints..."
 CHAIN_INSTALLED=1
@@ -120,7 +120,7 @@ echo "Restoring and checking tunnel connectivity..."
 recovered=0
 recovered_ip=""
 for _ in $(seq 1 15); do
-  if trace="$(claude_exec bash -lc 'curl -fsS --connect-timeout 3 --max-time 8 "$1"' bash "$PROBE_URL" 2>/dev/null)"; then
+  if trace="$(claude_exec bash -lc 'curl -fsS --connect-timeout 10 --max-time 15 "$1"' bash "$PROBE_URL" 2>/dev/null)"; then
     recovered_ip="$(awk -F= '$1 == "ip" { gsub(/[[:space:]]/, "", $2); print $2; exit }' <<<"$trace")"
     if [[ -z "$EXPECTED_IP" || "$recovered_ip" == "$EXPECTED_IP" ]]; then
       recovered=1

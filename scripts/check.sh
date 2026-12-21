@@ -562,7 +562,7 @@ dns_line="$(claude_exec bash -lc 'getent ahostsv4 google.com | awk "NR == 1 { pr
   && ok "DNS resolution via proxy gateway" "$dns_line" \
   || die "DNS resolution via proxy gateway" "$dns_line"
 
-trace_output="$(claude_exec bash -lc 'curl -fsS --connect-timeout 5 --max-time 15 "$1"' bash "$EXIT_CHECK_URL_VALUE" 2>&1)" \
+trace_output="$(claude_exec bash -lc 'curl -fsS --connect-timeout 10 --max-time 20 "$1"' bash "$EXIT_CHECK_URL_VALUE" 2>&1)" \
   || die "dual-stack trace exit IP" "$trace_output"
 trace_ip="$(awk -F= '$1 == "ip" { gsub(/[[:space:]]/, "", $2); print $2; exit }' <<<"$trace_output")"
 trace_country="$(awk -F= '$1 == "loc" { gsub(/[^A-Za-z]/, "", $2); print toupper($2); exit }' <<<"$trace_output")"

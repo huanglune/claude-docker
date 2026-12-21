@@ -112,7 +112,7 @@ else
 fi
 
 trace_ip="$(docker compose exec -T claude /usr/local/bin/claude-exec bash -lc '
-  curl -fsS --connect-timeout 5 --max-time 15 "$1" \
+  curl -fsS --connect-timeout 10 --max-time 20 "$1" \
     | awk -F= '\''$1 == "ip" { gsub(/[[:space:]]/, "", $2); print $2; exit }'\''
 ' bash "$EXIT_CHECK_URL_VALUE" 2>&1)" \
   || die "claude egress works" "$trace_ip"

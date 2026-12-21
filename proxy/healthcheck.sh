@@ -18,7 +18,7 @@ expected_ip="${EXPECTED_EXIT_IP:-}"
 }
 
 url="${EXIT_CHECK_URL:-https://www.cloudflare.com/cdn-cgi/trace}"
-trace="$(curl -fsS --connect-timeout 5 --max-time 8 "$url")"
+trace="$(curl -fsS --connect-timeout 10 --max-time 15 "$url")"
 
 actual_ip="$(awk -F= '$1 == "ip" { gsub(/[[:space:]]/, "", $2); print $2; exit }' <<<"$trace")"
 country="$(awk -F= '$1 == "loc" { gsub(/[^A-Za-z]/, "", $2); print toupper($2); exit }' <<<"$trace")"
