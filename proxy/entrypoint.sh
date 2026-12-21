@@ -405,7 +405,7 @@ verify_exit_identity() {
   local attempt trace actual_ip country blocked
 
   for attempt in 1 2 3 4 5; do
-    if trace="$(curl -fsS --connect-timeout 5 --max-time 12 "$url" 2>/dev/null)"; then
+    if trace="$(curl -fsS --connect-timeout 10 --max-time 15 "$url" 2>/dev/null)"; then
       actual_ip="$(awk -F= '$1 == "ip" { gsub(/[[:space:]]/, "", $2); print $2; exit }' <<<"$trace")"
       country="$(awk -F= '$1 == "loc" { gsub(/[^A-Za-z]/, "", $2); print toupper($2); exit }' <<<"$trace")"
       if [[ -n "$actual_ip" ]]; then
@@ -446,7 +446,13 @@ verify_exit_identity() {
 start_exit_watchdog() {
   local interval="${EXIT_CHECK_INTERVAL:-60}"
   (
-    while sleep "$interval"; do
+    local sleep_pid=""
+    trap '[[ -n "$sleep_pid" ]] && kill "$sleep_pid" 2>/dev/null || true; exit 0' TERM INT
+    while true; do
+      sleep "$interval" &
+      sleep_pid="$!"
+      wait "$sleep_pid" || exit 0
+      sleep_pid=""
       if ! verify_exit_identity --quiet; then
         activate_client_guard || true
         log "exit watchdog locked client egress due to anomaly"
@@ -458,9 +464,48 @@ start_exit_watchdog() {
   WATCHDOG_PID="$!"
 }
 
+is_process_alive() {
+  local pid="$1"
+  local stat_line state
+  stat_line="$(cat "/proc/$pid/stat" 2>/dev/null)" || return 1
+  stat_line="${stat_line##*) }"
+  state="${stat_line%% *}"
+  [[ "$state" != "Z" && "$state" != "X" ]]
+}
+
+stop_process() {
+  local pid="${1:-}"
+  local name="${2:-process}"
+  local grace_tenths="${3:-30}"
+  [[ -n "$pid" ]] || return 0
+  if ! is_process_alive "$pid"; then
+    wait "$pid" 2>/dev/null || true
+    return 0
+  fi
+  kill -TERM "$pid" 2>/dev/null || true
+  local attempt
+  for ((attempt = 0; attempt < grace_tenths; attempt++)); do
+    if ! is_process_alive "$pid"; then
+      wait "$pid" 2>/dev/null || true
+      return 0
+    fi
+    sleep 0.1
+  done
+  log "$name (pid=$pid) did not exit after SIGTERM; sending SIGKILL"
+  kill -KILL "$pid" 2>/dev/null || true
+  for ((attempt = 0; attempt < 20; attempt++)); do
+    if ! is_process_alive "$pid"; then
+      wait "$pid" 2>/dev/null || true
+      return 0
+    fi
+    sleep 0.1
+  done
+}
+
 cleanup() {
   local code=$?
   trap - EXIT TERM INT
+  set +e
 
   if [[ -n "${PROXY_IP:-}" && -n "${LOCKED_SUBNET:-}" ]]; then
     activate_client_guard 2>/dev/null || true
@@ -473,20 +518,11 @@ cleanup() {
     ip6tables -w -P OUTPUT DROP 2>/dev/null || true
     ip6tables -w -P FORWARD DROP 2>/dev/null || true
   fi
-  if [[ -n "$WATCHDOG_PID" ]]; then
-    kill "$WATCHDOG_PID" 2>/dev/null || true
-    wait "$WATCHDOG_PID" 2>/dev/null || true
-  fi
-  if [[ -n "$XRAY_PID" ]]; then
-    kill "$XRAY_PID" 2>/dev/null || true
-    wait "$XRAY_PID" 2>/dev/null || true
-  fi
-  if [[ -n "$DNSMASQ_PID" ]]; then
-    kill "$DNSMASQ_PID" 2>/dev/null || true
-    wait "$DNSMASQ_PID" 2>/dev/null || true
-  fi
-  remove_policy_routing
-  restore_bootstrap_resolver
+  stop_process "$WATCHDOG_PID" "watchdog" 10
+  stop_process "$XRAY_PID" "xray" 30
+  stop_process "$DNSMASQ_PID" "dnsmasq" 30
+  remove_policy_routing || true
+  restore_bootstrap_resolver || true
 
   exit "$code"
 }

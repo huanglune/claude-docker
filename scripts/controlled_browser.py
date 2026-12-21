@@ -986,7 +986,7 @@ def verify_browser_tunnel(
             curl_bin,
             "-fsS",
             "--connect-timeout",
-            "8",
+            "10",
             "--max-time",
             "20",
             "--socks5-hostname",
